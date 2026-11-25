@@ -1,0 +1,13 @@
+target/
+node_modules/
+localnet/node_modules/
+dist/
+.localnet/
+.data/
+# Local wallets are made on first run. The program key below is for localnet only
+# (it must match declare_id! in lib.rs) and is safe to share inside the team.
+keys/*
+!keys/program-localnet.json
+.env
+.env.*
+.vercel
