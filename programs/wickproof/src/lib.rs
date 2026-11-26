@@ -1,0 +1,42 @@
+//! Wickproof: gold and silver perps on Solana with an on-chain order book on MagicBlock,
+//! where no single bad price can liquidate you.
+//!
+//! Where things run:
+//!   Solana (base layer):  IX-01 create market, IX-02 move market to MagicBlock,
+//!                         IX-03 deposit, IX-04 move account to MagicBlock, IX-09 withdraw
+//!   MagicBlock rollup:    IX-05 place order, IX-06 cancel, IX-07 liquidate,
+//!                         IX-08 move account back to Solana
+//!
+//! Who owns which part (spec section 2.1):
+//!   Ansh    - order book + MagicBlock: book.rs, IX-02, IX-04, IX-05, IX-06, IX-08
+//!   Samir   - mark price + liquidation: math.rs, oracle.rs, IX-07
+//!   Prateek - markets, deposit, withdraw: state.rs, IX-01, IX-03, IX-09
+use anchor_lang::prelude::*;
+use ephemeral_rollups_sdk::anchor::ephemeral;
+
+pub mod book;
+pub mod errors;
+pub mod instructions;
+pub mod math;
+pub mod oracle;
+pub mod state;
+
+use book::Side;
+use instructions::*;
+
+// The devnet program, and a separate one for the local test chain.
+#[cfg(not(feature = "localnet"))]
+declare_id!("3uYwfc8iU6C2BrEnormhc7DCLwHEg9vPW37WsEid8HcP");
+#[cfg(feature = "localnet")]
+declare_id!("BAodFLwFWvuwccUj1B2bGXcweTLfVxEDzkb8zXKfg2Nk");
+
+#[ephemeral] // adds the instruction MagicBlock calls when an account comes back to Solana
+#[program]
+pub mod wickproof {
+    use super::*;
+
+    /// IX-01 (Solana, admin): create a market, its empty book and its USDC vault.
+    pub fn initialize_market(ctx: Context<InitializeMarket>, name: [u8; 16], feed_id: [u8; 32], params: MarketParams) -> Result<()> {
+        instructions::initialize_market::handler(ctx, name, feed_id, params)
+    }
+}
