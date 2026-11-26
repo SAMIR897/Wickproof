@@ -39,4 +39,9 @@ pub mod wickproof {
     pub fn initialize_market(ctx: Context<InitializeMarket>, name: [u8; 16], feed_id: [u8; 32], params: MarketParams) -> Result<()> {
         instructions::initialize_market::handler(ctx, name, feed_id, params)
     }
+
+    /// IX-03 (Solana, trader): deposit USDC as collateral.
+    pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
+        instructions::deposit::handler(ctx, amount)
+    }
 }
