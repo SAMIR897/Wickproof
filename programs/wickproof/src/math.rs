@@ -31,3 +31,20 @@ pub fn pnl(position: i64, entry: u64, mark: u64) -> i64 {
 pub fn equity(t: &TraderAccount, mark: u64) -> i64 {
     t.collateral as i64 + pnl(t.position, t.entry_price, mark)
 }
+
+/// REQ-27: the middle value of three prices.
+pub fn median3(a: u64, b: u64, c: u64) -> u64 {
+    a.max(b).min(a.min(b).max(c))
+}
+
+/// REQ-27: mark = middle of (oracle, book midpoint, last trade).
+/// A value that does not exist yet (empty book side, no trade yet) is replaced by the oracle.
+pub fn mark_price(oracle: u64, best_bid: Option<u64>, best_ask: Option<u64>, last_trade: u64) -> u64 {
+    let mid = match (best_bid, best_ask) {
+        (Some(b), Some(a)) => (b + a) / 2,
+        _ => oracle,
+    };
+    let last = if last_trade == 0 { oracle } else { last_trade };
+    median3(oracle, mid, last)
+}
+
