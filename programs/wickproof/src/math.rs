@@ -1,0 +1,33 @@
+//! All the money math, as small pure functions so they are easy to read and test.
+//! Spec "Terms" (section 1.7):
+//!   profit or loss = size x (mark price - entry price), negative size for a short
+//!   equity         = collateral + profit or loss
+//!   value          = size x mark price
+//!   unhealthy      = equity below value x maintenance margin
+use crate::errors::WickError;
+use crate::state::TraderAccount;
+use anchor_lang::prelude::*;
+
+/// Lots are 0.001 oz, so 1 oz = 1_000 lots.
+pub const LOTS_PER_OZ: i128 = 1_000;
+pub const BPS: u128 = 10_000;
+
+/// USDC value of `lots` at `price` (both 6-decimal USD). 1 oz at $1,800 = 1_800_000_000.
+pub fn notional(lots: u64, price: u64) -> u64 {
+    (lots as u128 * price as u128 / LOTS_PER_OZ as u128) as u64
+}
+
+/// `rate_bps` of an amount. 10% of 1,800 USDC = 180 USDC.
+pub fn apply_bps(amount: u64, rate_bps: u16) -> u64 {
+    (amount as u128 * rate_bps as u128 / BPS) as u64
+}
+
+/// Unrealized profit or loss of a position at `mark`. Positive = profit.
+pub fn pnl(position: i64, entry: u64, mark: u64) -> i64 {
+    (position as i128 * (mark as i128 - entry as i128) / LOTS_PER_OZ) as i64
+}
+
+/// Collateral plus unrealized profit or loss. Can be negative.
+pub fn equity(t: &TraderAccount, mark: u64) -> i64 {
+    t.collateral as i64 + pnl(t.position, t.entry_price, mark)
+}
