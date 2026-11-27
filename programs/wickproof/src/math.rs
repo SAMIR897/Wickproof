@@ -48,3 +48,27 @@ pub fn mark_price(oracle: u64, best_bid: Option<u64>, best_ask: Option<u64>, las
     median3(oracle, mid, last)
 }
 
+/// The biggest position the trader could reach if every one of their resting orders filled.
+pub fn largest_reachable(position: i64, open_bid_lots: u64, open_ask_lots: u64) -> u64 {
+    let if_bids_fill = (position as i128 + open_bid_lots as i128).unsigned_abs();
+    let if_asks_fill = (position as i128 - open_ask_lots as i128).unsigned_abs();
+    if_bids_fill.max(if_asks_fill) as u64
+}
+
+/// Initial margin the trader needs (REQ-19, REQ-31): initial rate x value of the largest
+/// position they could reach.
+pub fn initial_requirement(t: &TraderAccount, mark: u64, initial_margin_bps: u16) -> u64 {
+    let lots = largest_reachable(t.position, t.open_bid_lots, t.open_ask_lots);
+    apply_bps(notional(lots, mark), initial_margin_bps)
+}
+
+/// Maintenance margin of the open position (REQ-29).
+pub fn maintenance_requirement(t: &TraderAccount, mark: u64, maintenance_margin_bps: u16) -> u64 {
+    apply_bps(notional(t.position.unsigned_abs(), mark), maintenance_margin_bps)
+}
+
+/// The position is unhealthy when its equity is below its maintenance requirement.
+pub fn is_unhealthy(t: &TraderAccount, mark: u64, maintenance_margin_bps: u16) -> bool {
+    t.position != 0 && equity(t, mark) < maintenance_requirement(t, mark, maintenance_margin_bps) as i64
+}
+
