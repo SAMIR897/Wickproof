@@ -72,3 +72,45 @@ pub fn is_unhealthy(t: &TraderAccount, mark: u64, maintenance_margin_bps: u16) -
     t.position != 0 && equity(t, mark) < maintenance_requirement(t, mark, maintenance_margin_bps) as i64
 }
 
+/// What one fill does to a position: `delta` lots (positive = bought, negative = sold) at `price`.
+/// Returns (new position, new entry price, realized profit or loss).
+///   - growing a position: entry becomes the size-weighted average (REQ-16)
+///   - shrinking it: the closed part's profit or loss is realized (REQ-17)
+///   - flipping sides: the new side's entry is the fill price
+pub fn apply_fill(position: i64, entry: u64, delta: i64, price: u64) -> (i64, u64, i64) {
+    let new_position = position + delta;
+    let same_direction = position == 0 || (position > 0) == (delta > 0);
+    if same_direction {
+        let old = position.unsigned_abs() as u128;
+        let add = delta.unsigned_abs() as u128;
+        let avg = (old * entry as u128 + add * price as u128) / (old + add);
+        return (new_position, avg as u64, 0);
+    }
+    let closed = position.unsigned_abs().min(delta.unsigned_abs()) as i64;
+    let closed_signed = if position > 0 { closed } else { -closed };
+    let realized = pnl(closed_signed, entry, price);
+    let new_entry = if new_position == 0 {
+        0
+    } else if (new_position > 0) == (position > 0) {
+        entry // only part of it was closed
+    } else {
+        price // flipped to the other side
+    };
+    (new_position, new_entry, realized)
+}
+
+/// Add a profit or take a loss from collateral. A loss bigger than the collateral leaves
+/// collateral at zero and returns the shortfall, which the caller records as bad debt
+/// (REQ-36, REQ-46: collateral never goes below zero).
+pub fn settle(collateral: u64, realized: i64) -> (u64, u64) {
+    if realized >= 0 {
+        (collateral + realized as u64, 0)
+    } else {
+        let loss = realized.unsigned_abs();
+        if loss > collateral {
+            (0, loss - collateral)
+        } else {
+            (collateral - loss, 0)
+        }
+    }
+}
