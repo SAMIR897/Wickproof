@@ -49,4 +49,9 @@ pub mod wickproof {
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         instructions::deposit::handler(ctx, amount)
     }
+
+    /// IX-04 (Solana, trader): move your trader account onto MagicBlock.
+    pub fn delegate_trader(ctx: Context<DelegateTrader>) -> Result<()> {
+        instructions::delegate_trader::handler(ctx)
+    }
 }
