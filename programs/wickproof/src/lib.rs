@@ -40,6 +40,11 @@ pub mod wickproof {
         instructions::initialize_market::handler(ctx, name, feed_id, params)
     }
 
+    /// IX-02 (Solana, admin): move the market and its book onto MagicBlock.
+    pub fn delegate_market(ctx: Context<DelegateMarket>) -> Result<()> {
+        instructions::delegate_market::handler(ctx)
+    }
+
     /// IX-03 (Solana, trader): deposit USDC as collateral.
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         instructions::deposit::handler(ctx, amount)
