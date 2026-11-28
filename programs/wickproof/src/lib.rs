@@ -54,4 +54,10 @@ pub mod wickproof {
     pub fn delegate_trader(ctx: Context<DelegateTrader>) -> Result<()> {
         instructions::delegate_trader::handler(ctx)
     }
+
+    /// IX-05 (MagicBlock, trader): place a limit, post-only or market order. Makers being filled come in as
+    /// remaining accounts.
+    pub fn place_order<'info>(ctx: Context<'info, PlaceOrder<'info>>, side: Side, price: u64, size: u64, kind: OrderKind) -> Result<()> {
+        instructions::place_order::handler(ctx, side, price, size, kind)
+    }
 }
