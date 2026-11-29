@@ -65,4 +65,9 @@ pub mod wickproof {
     pub fn cancel_order(ctx: Context<CancelOrder>, order_id: u64) -> Result<()> {
         instructions::cancel_order::handler(ctx, order_id)
     }
+
+    /// IX-09 (Solana, trader): withdraw USDC.
+    pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
+        instructions::withdraw::handler(ctx, amount)
+    }
 }
