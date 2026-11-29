@@ -71,6 +71,11 @@ pub mod wickproof {
         instructions::liquidate::handler(ctx)
     }
 
+    /// IX-08 (MagicBlock, trader): move your account back to Solana with its final balance.
+    pub fn undelegate_trader(ctx: Context<UndelegateTrader>) -> Result<()> {
+        instructions::undelegate_trader::handler(ctx)
+    }
+
     /// IX-09 (Solana, trader): withdraw USDC.
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         instructions::withdraw::handler(ctx, amount)

@@ -8,6 +8,7 @@ pub mod deposit; // IX-03
 pub mod initialize_market; // IX-01
 pub mod liquidate; // IX-07
 pub mod place_order; // IX-05
+pub mod undelegate_trader; // IX-08
 pub mod withdraw; // IX-09
 
 pub use cancel_order::*;
@@ -17,4 +18,5 @@ pub use deposit::*;
 pub use initialize_market::*;
 pub use liquidate::*;
 pub use place_order::*;
+pub use undelegate_trader::*;
 pub use withdraw::*;
