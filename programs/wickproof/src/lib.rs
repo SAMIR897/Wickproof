@@ -60,4 +60,9 @@ pub mod wickproof {
     pub fn place_order<'info>(ctx: Context<'info, PlaceOrder<'info>>, side: Side, price: u64, size: u64, kind: OrderKind) -> Result<()> {
         instructions::place_order::handler(ctx, side, price, size, kind)
     }
+
+    /// IX-06 (MagicBlock, trader): cancel one of your resting orders.
+    pub fn cancel_order(ctx: Context<CancelOrder>, order_id: u64) -> Result<()> {
+        instructions::cancel_order::handler(ctx, order_id)
+    }
 }

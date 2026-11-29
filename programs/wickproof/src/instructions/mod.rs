@@ -1,12 +1,14 @@
 // Every file has its own `handler`; lib.rs calls them by full path, so the clash is fine.
 #![allow(ambiguous_glob_reexports)]
 
+pub mod cancel_order; // IX-06
 pub mod delegate_market; // IX-02
 pub mod delegate_trader; // IX-04
 pub mod deposit; // IX-03
 pub mod initialize_market; // IX-01
 pub mod place_order; // IX-05
 
+pub use cancel_order::*;
 pub use delegate_market::*;
 pub use delegate_trader::*;
 pub use deposit::*;
