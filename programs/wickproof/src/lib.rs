@@ -66,6 +66,11 @@ pub mod wickproof {
         instructions::cancel_order::handler(ctx, order_id)
     }
 
+    /// IX-07 (MagicBlock, any trader): take over an unhealthy position at the mark price.
+    pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
+        instructions::liquidate::handler(ctx)
+    }
+
     /// IX-09 (Solana, trader): withdraw USDC.
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         instructions::withdraw::handler(ctx, amount)
