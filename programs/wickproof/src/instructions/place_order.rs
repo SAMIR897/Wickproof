@@ -130,3 +130,97 @@ pub fn handler<'info>(ctx: Context<'info, PlaceOrder<'info>>, side: Side, price:
     }
     Ok(())
 }
+
+pub struct Matched {
+    pub filled: u64,
+    pub hit_limit: bool,
+}
+
+/// Fill up to `size` lots against the other side of the book, no worse than `price`.
+/// Used by place_order and by take profit / stop loss (execute_trigger).
+#[allow(clippy::too_many_arguments)]
+pub fn match_order(
+    market: &mut Market,
+    market_key: Pubkey,
+    book: &mut OrderBook,
+    taker: &mut TraderAccount,
+    taker_key: Pubkey,
+    makers: &[AccountInfo],
+    side: Side,
+    price: u64,
+    size: u64,
+    now: i64,
+) -> Result<Matched> {
+    let other = side.opposite();
+    let mut remaining = size;
+    let mut fills = 0;
+    while remaining > 0 && fills < MAX_FILLS_PER_ORDER {
+        let Some(best) = book.side(other).first().copied() else { break };
+        let crosses = match side {
+            Side::Buy => best.price <= price,
+            Side::Sell => best.price >= price,
+        };
+        if !crosses {
+            break;
+        }
+        require_keys_neq!(best.owner, taker_key, WickError::SelfTrade); // REQ-22
+
+        // REQ-11: fill at the resting order's price, as much as both sides allow.
+        let fill_size = remaining.min(best.size);
+        let fill_price = best.price;
+
+        // The maker's side of the fill.
+        let maker_info = makers.iter().find(|a| a.key() == best.owner).ok_or(WickError::WrongMakerAccount)?;
+        let mut maker = load_trader(maker_info, &market_key)?;
+        let maker_shortfall = maker.fill(other.sign() * fill_size as i64, fill_price)?; // REQ-15
+        match other {
+            Side::Buy => maker.open_bid_lots -= fill_size,
+            Side::Sell => maker.open_ask_lots -= fill_size,
+        }
+        if fill_size == best.size {
+            book.remove(other, 0);
+            maker.open_orders -= 1;
+        } else {
+            match other {
+                Side::Buy => book.bids[0].size -= fill_size,
+                Side::Sell => book.asks[0].size -= fill_size,
+            }
+        }
+        save_trader(maker_info, &maker)?;
+
+        // The taker's side of the fill (REQ-15 to REQ-17).
+        let taker_shortfall = taker.fill(side.sign() * fill_size as i64, fill_price)?;
+
+        market.bad_debt += maker_shortfall + taker_shortfall;
+        market.last_trade_price = fill_price; // REQ-18
+        emit!(OrderFilled {
+            market: market_key,
+            taker: taker_key,
+            maker: best.owner,
+            taker_side: side,
+            price: fill_price,
+            size: fill_size,
+            time: now,
+        });
+        remaining -= fill_size;
+        fills += 1;
+    }
+    Ok(Matched { filled: size - remaining, hit_limit: fills == MAX_FILLS_PER_ORDER })
+}
+
+/// Read a maker's trader account passed in `remaining_accounts`, checking it is really one
+/// of ours and in this market.
+pub fn load_trader(info: &AccountInfo, market: &Pubkey) -> Result<TraderAccount> {
+    require_keys_eq!(*info.owner, crate::ID, WickError::WrongMakerAccount);
+    require!(info.is_writable, WickError::WrongMakerAccount);
+    let data = info.try_borrow_data()?;
+    let account = TraderAccount::try_deserialize(&mut &data[..])?;
+    require_keys_eq!(account.market, *market, WickError::WrongMakerAccount);
+    Ok(account)
+}
+
+/// Write a maker's trader account back.
+pub fn save_trader(info: &AccountInfo, account: &TraderAccount) -> Result<()> {
+    let mut data = info.try_borrow_mut_data()?;
+    account.try_serialize(&mut &mut data[..])
+}
