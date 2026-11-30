@@ -76,6 +76,11 @@ pub mod wickproof {
         instructions::triggers::execute_handler(ctx)
     }
 
+    /// (either chain, owner): let a browser key trade for you until `expires`.
+    pub fn set_session(ctx: Context<SetSession>, session: Pubkey, expires: i64) -> Result<()> {
+        instructions::set_session::handler(ctx, session, expires)
+    }
+
     /// IX-07 (MagicBlock, any trader): take over an unhealthy position at the mark price.
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
         instructions::liquidate::handler(ctx)
