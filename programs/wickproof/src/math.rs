@@ -139,3 +139,127 @@ impl TraderAccount {
         self.position != 0 && ((up != 0 && mark >= up) || (down != 0 && mark <= down))
     }
 }
+
+// Unit tests, named after the requirement they check. Prices use the spec's $1,800 test price.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const USD: u64 = 1_000_000; // $1 with 6 decimals
+    const OZ: i64 = 1_000; // lots
+
+    fn trader(collateral: u64, position: i64, entry: u64) -> TraderAccount {
+        TraderAccount {
+            owner: Pubkey::default(),
+            market: Pubkey::default(),
+            collateral,
+            position,
+            entry_price: entry,
+            open_orders: 0,
+            open_bid_lots: 0,
+            open_ask_lots: 0,
+            take_profit: 0,
+            stop_loss: 0,
+            session: Pubkey::default(),
+            session_expires: 0,
+            bump: 0,
+        }
+    }
+
+    #[test]
+    fn triggers_fire_on_the_right_side() {
+        let mut long = trader(0, OZ, 1_800 * USD);
+        (long.take_profit, long.stop_loss) = (1_850 * USD, 1_780 * USD);
+        assert!(!long.trigger_reached(1_800 * USD));
+        assert!(long.trigger_reached(1_850 * USD) && long.trigger_reached(1_779 * USD));
+        let mut short = trader(0, -OZ, 1_800 * USD);
+        (short.take_profit, short.stop_loss) = (1_750 * USD, 0);
+        assert!(!short.trigger_reached(1_900 * USD) && short.trigger_reached(1_750 * USD));
+    }
+
+    #[test]
+    fn closing_clears_triggers() {
+        let mut t = trader(500 * USD, OZ, 1_800 * USD);
+        t.stop_loss = 1_780 * USD;
+        t.fill(-500, 1_800 * USD).unwrap();
+        assert_eq!(t.stop_loss, 1_780 * USD); // still half open
+        t.fill(-500, 1_800 * USD).unwrap();
+        assert_eq!(t.stop_loss, 0);
+    }
+
+    #[test]
+    fn req_16_entry_is_size_weighted_average() {
+        let (pos, entry, realized) = apply_fill(200, 1_800 * USD, 200, 1_820 * USD);
+        assert_eq!((pos, entry, realized), (400, 1_810 * USD, 0));
+    }
+
+    #[test]
+    fn req_17_reducing_realizes_pnl() {
+        let mut t = trader(1_000 * USD, 200, 1_800 * USD);
+        t.fill(-200, 1_850 * USD).unwrap();
+        assert_eq!((t.position, t.collateral), (0, 1_010 * USD));
+    }
+
+    #[test]
+    fn req_19_margin_for_largest_reachable_position() {
+        // 100 USDC, buying 0.6 oz at $1,800 needs 108 USDC: refused.
+        let mut t = trader(100 * USD, 0, 0);
+        t.open_bid_lots = 600;
+        let need = initial_requirement(&t, 1_800 * USD, 1_000);
+        assert_eq!(need, 108 * USD);
+        assert!(equity(&t, 1_800 * USD) < need as i64);
+    }
+
+    #[test]
+    fn req_27_mark_ignores_one_bad_price() {
+        // oracle wrong at $1,700, book mid $1,800, last trade $1,801 -> $1,800
+        let mark = mark_price(1_700 * USD, Some(1_799 * USD), Some(1_801 * USD), 1_801 * USD);
+        assert_eq!(mark, 1_800 * USD);
+    }
+
+    #[test]
+    fn req_27_missing_values_use_oracle() {
+        assert_eq!(mark_price(1_800 * USD, None, Some(1_900 * USD), 0), 1_800 * USD);
+    }
+
+    #[test]
+    fn req_29_healthy_position_is_not_liquidated() {
+        // long 1 oz at $1,800, 150 USDC, mark $1,760: equity 110, requirement 88
+        let t = trader(150 * USD, OZ, 1_800 * USD);
+        assert_eq!(equity(&t, 1_760 * USD), 110 * USD as i64);
+        assert_eq!(maintenance_requirement(&t, 1_760 * USD, 500), 88 * USD);
+        assert!(!is_unhealthy(&t, 1_760 * USD, 500));
+        assert!(is_unhealthy(&t, 1_700 * USD, 500));
+    }
+
+    #[test]
+    fn req_33_req_34_liquidation_pnl_and_penalty() {
+        // long 1 oz at $1,800 with 150 USDC, closed at $1,700 -> 50 left, 1% penalty = 17
+        let mut t = trader(150 * USD, OZ, 1_800 * USD);
+        let shortfall = t.fill(-OZ, 1_700 * USD).unwrap();
+        assert_eq!((t.collateral, shortfall), (50 * USD, 0));
+        let penalty = apply_bps(notional(OZ as u64, 1_700 * USD), 100).min(t.collateral);
+        assert_eq!(penalty, 17 * USD);
+    }
+
+    #[test]
+    fn req_36_loss_bigger_than_collateral_is_bad_debt() {
+        let mut t = trader(150 * USD, OZ, 1_800 * USD);
+        let shortfall = t.fill(-OZ, 1_600 * USD).unwrap();
+        assert_eq!((t.collateral, shortfall), (0, 50 * USD));
+    }
+
+    #[test]
+    fn flipping_sides_starts_a_new_entry() {
+        let (pos, entry, realized) = apply_fill(200, 1_800 * USD, -500, 1_790 * USD);
+        assert_eq!((pos, entry, realized), (-300, 1_790 * USD, -2 * USD as i64));
+    }
+
+    #[test]
+    fn median_of_three() {
+        assert_eq!(median3(1, 2, 3), 2);
+        assert_eq!(median3(3, 1, 2), 2);
+        assert_eq!(median3(2, 3, 1), 2);
+        assert_eq!(median3(5, 5, 1), 5);
+    }
+}
