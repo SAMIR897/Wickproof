@@ -66,6 +66,16 @@ pub mod wickproof {
         instructions::cancel_order::handler(ctx, order_id)
     }
 
+    /// (MagicBlock, trader): set or clear your take profit and stop loss.
+    pub fn set_triggers(ctx: Context<SetTriggers>, take_profit: u64, stop_loss: u64) -> Result<()> {
+        instructions::triggers::set_handler(ctx, take_profit, stop_loss)
+    }
+
+    /// (MagicBlock, anyone): close a position whose take profit or stop loss was reached.
+    pub fn execute_trigger<'info>(ctx: Context<'info, ExecuteTrigger<'info>>) -> Result<()> {
+        instructions::triggers::execute_handler(ctx)
+    }
+
     /// IX-07 (MagicBlock, any trader): take over an unhealthy position at the mark price.
     pub fn liquidate(ctx: Context<Liquidate>) -> Result<()> {
         instructions::liquidate::handler(ctx)

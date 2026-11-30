@@ -114,3 +114,28 @@ pub fn settle(collateral: u64, realized: i64) -> (u64, u64) {
         }
     }
 }
+
+impl TraderAccount {
+    /// Apply one fill to this trader and settle any realized profit or loss. Drops the take
+    /// profit and stop loss when the position closes or flips.
+    /// Returns the shortfall (bad debt) if a loss was bigger than the collateral.
+    pub fn fill(&mut self, delta: i64, price: u64) -> Result<u64> {
+        require!(delta != 0, WickError::InvalidOrder);
+        let (position, entry, realized) = apply_fill(self.position, self.entry_price, delta, price);
+        let (collateral, shortfall) = settle(self.collateral, realized);
+        if position.signum() != self.position.signum() {
+            self.take_profit = 0;
+            self.stop_loss = 0;
+        }
+        self.position = position;
+        self.entry_price = entry;
+        self.collateral = collateral;
+        Ok(shortfall)
+    }
+
+    /// Has the mark reached the take profit or the stop loss?
+    pub fn trigger_reached(&self, mark: u64) -> bool {
+        let (up, down) = if self.position > 0 { (self.take_profit, self.stop_loss) } else { (self.stop_loss, self.take_profit) };
+        self.position != 0 && ((up != 0 && mark >= up) || (down != 0 && mark <= down))
+    }
+}
