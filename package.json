@@ -1,0 +1,44 @@
+{
+  "name": "wickproof",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:program": "bash scripts/build.sh devnet && npm run -s idl",
+    "test:program": "cargo test -p wickproof --features localnet",
+    "local": "bash scripts/localnet.sh",
+    "dev": "vite",
+    "e2e": "CLUSTER=localnet tsx scripts/e2e.ts",
+    "peek": "tsx scripts/peek.ts",
+    "build": "tsc --noEmit -p . && vite build",
+    "build:localnet": "bash scripts/build.sh localnet && npm run -s idl",
+    "idl": "cp target/idl/wickproof.json app/src/chain/idl.json && cp target/types/wickproof.ts app/src/chain/idl-types.ts",
+    "deploy:devnet": "bash scripts/deploy-devnet.sh",
+    "setup": "tsx --env-file-if-exists=.env.local scripts/setup.ts",
+    "bots": "tsx --env-file-if-exists=.env.local scripts/bots.ts",
+    "dev:localnet": "VITE_CLUSTER=localnet vite"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.32.1",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@wallet-standard/app": "^1.1.1",
+    "@wallet-standard/base": "^1.1.1",
+    "buffer": "^6.0.3",
+    "lightweight-charts": "^5.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.8",
+    "vite": "^6.4.6",
+    "vite-plugin-node-polyfills": "^0.28.0"
+  }
+}
