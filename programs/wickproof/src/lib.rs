@@ -95,4 +95,18 @@ pub mod wickproof {
     pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         instructions::withdraw::handler(ctx, amount)
     }
+
+    // ---- localnet only: a stand-in for Pyth (see instructions/test_oracle.rs) ----
+
+    pub fn init_test_price(ctx: Context<InitTestPrice>, feed_id: [u8; 32]) -> Result<()> {
+        instructions::test_oracle::init_handler(ctx, feed_id)
+    }
+
+    pub fn delegate_test_price(ctx: Context<DelegateTestPrice>, feed_id: [u8; 32]) -> Result<()> {
+        instructions::test_oracle::delegate_handler(ctx, feed_id)
+    }
+
+    pub fn push_test_price(ctx: Context<PushTestPrice>, price: i64, exponent: i32) -> Result<()> {
+        instructions::test_oracle::push_handler(ctx, price, exponent)
+    }
 }
