@@ -1,0 +1,17 @@
+/* The bar on top of the trading page and the docs. */
+.top { display: flex; align-items: center; gap: 14px; height: 56px; padding: 0 18px; flex: none; }
+.top-logo { display: flex; align-items: center; gap: 9px; font-family: var(--display); font-size: 19px; letter-spacing: -0.03em; }
+.net { padding: 2px 9px; border-radius: 6px; background: rgba(242, 193, 78, 0.12); color: var(--gold); font-size: 12.5px; font-weight: 600; }
+.top nav { display: flex; gap: 4px; margin-left: 10px; height: 100%; }
+.top nav a { display: grid; place-items: center; padding: 0 12px; color: #a59984; font-weight: 600; border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
+.top nav a:hover { color: var(--text); }
+.top nav a.on { color: var(--text); border-bottom-color: var(--gold); }
+.connect, .wallet { margin-left: auto; }
+.wallet { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: #14110c; color: #a59984; }
+.wallet:hover { border-color: rgba(242, 193, 78, 0.5); }
+.wallet b { color: var(--text); font-weight: 600; }
+.wallet .bar-icon { width: 22px; height: 12px; }
+.wallet img { border-radius: 5px; }
+@media (max-width: 700px) {
+  .top { padding: 0 12px; gap: 10px; } .top nav { margin-left: 0; } .top nav a { padding: 0 8px; } .top-logo b { display: none; }
+}
