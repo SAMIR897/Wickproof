@@ -1,0 +1,19 @@
+/* Form pieces used by the trading page and the docs: Long / Short switch, fields, small sets. */
+.set { display: flex; gap: 1px; margin-left: 12px; }
+.set button { height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: #a59984; font-size: 13px; font-weight: 500; }
+.set button:hover { color: var(--text); }
+.set button.on { background: #231e15; color: var(--text); }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: #17130d; }
+.sides button { height: 38px; border: 0; border-radius: 9px; background: none; color: #a59984; font-weight: 700; }
+.sides button:hover:not(:disabled) { color: var(--text); }
+.sides button.on { background: #2b251a; color: var(--text); }
+.sides button.on.buy { background: var(--pos); color: #04150d; }
+.sides button.on.sell { background: var(--neg); color: #22050a; }
+.sides button:disabled { opacity: 0.4; cursor: default; }
+.field { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: 11px; background: #17130d; border: 1px solid transparent; cursor: text; transition: border-color 0.15s; }
+.field:hover { border-color: var(--line-2); }
+.field:focus-within { border-color: var(--gold); }
+.field span { color: #a59984; white-space: nowrap; }
+.field input { flex: 1; min-width: 0; width: 100%; border: 0; background: none; outline: none; text-align: right; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.field input::placeholder { color: #665c4b; font-weight: 500; }
+.field em { font-style: normal; color: #a59984; font-size: 13px; }
