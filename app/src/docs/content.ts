@@ -401,6 +401,122 @@ A refused transaction throws an error with the program's [reason](/docs/errors).
 {{errors}}
 `,
   },
+  {
+    slug: "run",
+    group: "Under the hood",
+    title: "Run it yourself",
+    intro: "Start the app against devnet, or run both chains on your own computer.",
+    body: `
+## Against devnet
+You need Node 22 or newer.
+
+\`\`\`
+npm install
+npm run dev     # the app, on http://localhost:5173
+\`\`\`
+
+The bots, chart history and faucet already run on our server. To use your own RPC, put it in a file called \`.env.local\`:
+
+\`\`\`
+VITE_BASE_RPC=https://your-devnet-rpc
+\`\`\`
+
+## Everything on your computer
+You also need Rust, Anchor 1.1.2, the Solana CLI and Agave 4.3.0.
+
+\`\`\`
+npm run build:localnet
+npm run local          # Solana, MagicBlock, setup and bots
+npm run dev:localnet   # the app against the local chains
+\`\`\`
+
+Every start is a fresh chain with test prices.
+
+## Tests
+\`\`\`
+npm run test:program   # the program's math, book and oracle
+npm run e2e            # the rules, checked on the running local chains
+\`\`\`
+`,
+  },
+  {
+    slug: "limits",
+    group: "Help",
+    title: "What it doesn't do yet",
+    intro: "Wickproof is a student project on devnet. These parts are missing.",
+    body: `
+## Missing features
+- **Funding rate.** The price stays near the oracle because of the ${band} price band and the quoting bot, not because one side pays the other.
+- **Adding money to an open position.** Close it first, then deposit.
+- **An insurance fund.** Bad debt is recorded, but nothing pays for it.
+
+## Not ready for real money
+The code has not been audited. It runs on devnet only.
+`,
+  },
+  {
+    slug: "faq",
+    group: "Help",
+    title: "Questions",
+    intro: "Short answers to what people ask most.",
+    body: `
+## Is this real money?
+No. SOL and USDC here are devnet test tokens with no value.
+
+## Why can't I withdraw?
+You have an open position or a resting order in that market. Close the position, cancel the orders, and try again.
+
+## Why was my order refused?
+The message says why. The usual reasons are too little margin, a price more than ${band} from the oracle, or an order that would meet your own. See all [errors](/docs/errors).
+
+## "Nothing on the book at that price"
+No order was waiting within the price you accept. Try a smaller size, or use a limit order.
+
+## The oracle price doesn't move
+Metal markets close on weekends, and the Pyth price stands still until they open. The book and the trades keep moving.
+
+## My wallet doesn't show the right balance
+Switch the wallet to devnet. Your trading balance is inside Wickproof, so the wallet only shows what you haven't deposited.
+
+## I lost my browser wallet
+It lived only in that browser. Make a new one and get new test money.
+`,
+  },
+  {
+    slug: "words",
+    group: "Help",
+    title: "Words",
+    intro: "The trading words on this site, in plain language.",
+    body: `
+## Trading
+| Word | Meaning |
+| --- | --- |
+| Perpetual (perp) | A bet on a price that never expires |
+| Long | You gain when the price goes up |
+| Short | You gain when the price goes down |
+| Collateral | The USDC you put in to cover losses |
+| Margin | The part of your collateral a position needs |
+| Leverage | Position value compared with your own money |
+| Entry price | The average price you got in at |
+| Open interest | The value of all open long positions |
+
+## The order book
+| Word | Meaning |
+| --- | --- |
+| Bid | Someone waiting to buy |
+| Ask | Someone waiting to sell |
+| Spread | The gap between the best bid and the best ask |
+| Maker | The trader whose order was waiting |
+| Taker | The trader who filled it |
+
+## Prices
+| Word | Meaning |
+| --- | --- |
+| Oracle | A service that puts outside prices on chain |
+| Mark price | The price used for profit and liquidation |
+| Wick | A short spike on a price chart |
+`,
+  },
 ];
 
 export const slugOf = (heading: string) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
