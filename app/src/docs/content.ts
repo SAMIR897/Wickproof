@@ -192,6 +192,215 @@ In a very fast fall, the loss can be bigger than the collateral. The program rec
 - Watch the **Liquidation risk** bar next to the order form.
 `,
   },
+  {
+    slug: "take-profit-stop-loss",
+    group: "Trading",
+    title: "Take profit and stop loss",
+    intro: "Close a position by itself when the mark price reaches a level you choose.",
+    body: `
+## Set them
+Tick **Take profit / stop loss** when you send a market order. For an open position, press **Edit** in the positions table.
+
+| | Long | Short |
+| --- | --- | --- |
+| Take profit | above the mark price | below the mark price |
+| Stop loss | below the mark price | above the mark price |
+
+## What happens when one is reached
+The whole position closes against the order book. Your resting orders in that market are cancelled, and both levels are cleared.
+
+## They follow the mark price
+A single wrong oracle price can't trigger your stop, for the same reason it can't liquidate you.
+
+> The levels are stored on chain, but someone has to send the closing transaction. Anyone may. Our keeper checks every second while it is running. In a fast market the fill can be worse than your level.
+`,
+  },
+  {
+    slug: "money",
+    group: "Trading",
+    title: "Wallet and money",
+    intro: "Where your USDC sits, how it moves, and what the trading key can and can't do.",
+    body: `
+## Where your money is
+Your USDC sits in the market's vault on Solana. It never moves to MagicBlock. Only your balance is tracked there while you trade.
+
+## Deposit and withdraw
+To add or take out money, your account first goes back to Solana. The app does that for you in a few seconds. It needs no open position and no resting orders in that market.
+
+## Trading without popups
+With a wallet extension, your first deposit also approves a **trading key**. It is kept in your browser and signs your orders for 7 days, so the wallet doesn't ask every time.
+
+| The trading key can | Only your wallet can |
+| --- | --- |
+| Place and cancel orders | Withdraw |
+| Set a take profit or stop loss | Approve a new trading key |
+| Move your account back to Solana | Deposit |
+
+> Someone who steals the trading key can't take your money out, but they could make bad trades with it. Don't use a shared computer.
+
+## The browser wallet
+The browser wallet is a full wallet stored in this browser. Clearing the browser's data deletes it, and nobody can bring it back. Use it for test money only.
+`,
+  },
+  {
+    slug: "markets",
+    group: "Trading",
+    title: "Markets",
+    intro: "The two markets and their rules, read live from the chain.",
+    body: `
+## Live now
+{{markets}}
+
+## Rules
+| | XAU-PERP | XAG-PERP |
+| --- | --- | --- |
+| Metal | Gold | Silver |
+| Size is in | ounces | ounces |
+| Largest leverage | ${lev} | ${lev} |
+| Margin to open | ${open} | ${open} |
+| Margin to keep | ${keep} | ${keep} |
+| Liquidation penalty | ${penalty} | ${penalty} |
+| Furthest order from the oracle | ${band} | ${band} |
+| Oldest oracle price accepted | ${SETTINGS.maxPriceAgeSecs} seconds | ${SETTINGS.maxPriceAgeSecs} seconds |
+| Smallest size | 0.001 oz | 0.001 oz |
+
+## Where the prices come from
+The oracle is Pyth's real gold and silver price. It stands still on weekends, when metal markets are closed.
+
+Our quoting bot follows the gold and silver perpetuals on Hyperliquid, which are open all week. It also moves its quotes a little at random, about 0.02%, so this test market is never frozen.
+
+## The bots
+Devnet has few real traders, so our bots keep the markets moving. One quotes both sides of each book, three send small random orders, and one runs liquidations and stops. Their orders are real transactions on MagicBlock, but the volume is not real demand.
+
+## The chart
+The chart draws our own mark price. The faded part is from before our market opened and shows Hyperliquid's price instead.
+`,
+  },
+  {
+    slug: "architecture",
+    group: "Under the hood",
+    title: "How it works",
+    intro: "One Solana program that runs in two places: Solana keeps the money, MagicBlock runs the trading.",
+    body: `
+{{flow}}
+
+## Two chains, one program
+| | Solana | MagicBlock |
+| --- | --- | --- |
+| Holds | The USDC vaults | The markets, order books and trading accounts |
+| Runs | Deposits and withdrawals | Orders, liquidations, stops |
+| Speed | Under a second | Milliseconds, plus the trip to the server |
+| Cost | A small network fee | Nothing |
+
+MagicBlock calls its chain an Ephemeral Rollup. An account is lent to it ("delegated"), changes there at high speed, and is written back to Solana when it returns. The same program code runs on both sides.
+
+## The life of an order
+1. The app reads the order book and lists the traders your order would meet.
+2. Your trading key signs, and the order goes straight to MagicBlock.
+3. The program checks the signer, the oracle's age, the price band and your margin.
+4. It fills against the best waiting orders, updates both traders, and stores the last trade price.
+5. What is left of a limit order goes on the book.
+
+All of it happens in one transaction. Either everything is applied or nothing is.
+
+## Live data
+The page gets prices, books and trades from MagicBlock over a websocket. A small server keeps the chart history, the 24-hour numbers and the faucet. Trading doesn't depend on that server.
+`,
+  },
+  {
+    slug: "program",
+    group: "Under the hood",
+    title: "Program reference",
+    intro: "Addresses, instructions and accounts of the on-chain program.",
+    body: `
+## Addresses
+{{addresses}}
+
+## Instructions
+| Instruction | Runs on | Who | What it does |
+| --- | --- | --- | --- |
+| \`initialize_market\` | Solana | Admin | Creates a market, its book and its vault |
+| \`delegate_market\` | Solana | Admin | Moves a market and its book to MagicBlock |
+| \`deposit\` | Solana | Trader | Puts USDC in the vault |
+| \`set_session\` | Both | Trader | Approves a trading key for up to 7 days |
+| \`delegate_trader\` | Solana | Trader | Moves your account to MagicBlock |
+| \`place_order\` | MagicBlock | Trader or key | Limit, post-only, market or close |
+| \`cancel_order\` | MagicBlock | Trader or key | Cancels one resting order |
+| \`set_triggers\` | MagicBlock | Trader or key | Sets take profit and stop loss |
+| \`execute_trigger\` | MagicBlock | Anyone | Closes a position that reached a level |
+| \`liquidate\` | MagicBlock | Any trader | Takes over an unhealthy position |
+| \`undelegate_trader\` | MagicBlock | Trader or key | Moves your account back to Solana |
+| \`withdraw\` | Solana | Trader | Takes USDC out of the vault |
+
+## Accounts
+| Account | What it holds |
+| --- | --- |
+| Market | Rules, oracle feed, last trade price, bad debt |
+| Order book | Up to 32 bids and 32 asks, best price first |
+| Trader account | Collateral, position, entry price, resting orders, stops, trading key |
+| Vault | The market's USDC. Only the program can move it. |
+
+## Units
+Prices and USDC are whole numbers with 6 decimals. Sizes are in lots of 0.001 oz. A long position is positive and a short one is negative.
+`,
+  },
+  {
+    slug: "client",
+    group: "Under the hood",
+    title: "TypeScript client",
+    intro: "Trade from a script with the same client the app uses.",
+    body: `
+## Set up
+The client is \`app/src/chain/wickproof.ts\`. Run scripts with \`npx tsx\` from the project folder.
+
+\`\`\`ts
+import { Keypair } from "@solana/web3.js";
+import { MARKETS, USDC_MINT } from "./app/src/chain/config";
+import { WickproofClient } from "./app/src/chain/wickproof";
+
+const gold = MARKETS[0];
+const client = new WickproofClient(myKeypair); // a Keypair with devnet SOL and test USDC
+\`\`\`
+
+## Read the market
+\`\`\`ts
+const book = await client.book(gold);          // { bids, asks }, best price first
+const oracle = await client.oraclePrice(gold); // { price, publishTime }
+\`\`\`
+
+## Trade
+Sizes are in lots, so 500 is 0.5 oz.
+
+\`\`\`ts
+await client.depositAndDelegate(gold, USDC_MINT, 1000);
+
+// market order: the price is the worst one you accept
+await client.placeOrder(gold, "buy", book.asks[0].price * 1.005, 500, "market");
+
+await client.setTriggers(gold, 4000, 3600);    // take profit, stop loss (0 = none)
+await client.placeOrder(gold, "sell", book.bids[0].price * 0.995, 500, "close");
+\`\`\`
+
+## Withdraw
+\`\`\`ts
+await client.undelegate(gold);
+await client.waitUntilOnSolana(gold);
+await client.withdraw(gold, USDC_MINT, 1000);
+\`\`\`
+
+A refused transaction throws an error with the program's [reason](/docs/errors).
+`,
+  },
+  {
+    slug: "errors",
+    group: "Under the hood",
+    title: "Errors",
+    intro: "Every reason the program can refuse a transaction.",
+    body: `
+## All errors
+{{errors}}
+`,
+  },
 ];
 
 export const slugOf = (heading: string) => heading.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
