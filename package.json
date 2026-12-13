@@ -10,13 +10,14 @@
     "dev": "vite",
     "e2e": "CLUSTER=localnet tsx scripts/e2e.ts",
     "peek": "tsx scripts/peek.ts",
-    "build": "tsc --noEmit -p . && vite build",
+    "build": "tsc --noEmit -p . && tsc --noEmit -p worker && vite build",
     "build:localnet": "bash scripts/build.sh localnet && npm run -s idl",
     "idl": "cp target/idl/wickproof.json app/src/chain/idl.json && cp target/types/wickproof.ts app/src/chain/idl-types.ts",
     "deploy:devnet": "bash scripts/deploy-devnet.sh",
     "setup": "tsx --env-file-if-exists=.env.local scripts/setup.ts",
     "bots": "tsx --env-file-if-exists=.env.local scripts/bots.ts",
-    "dev:localnet": "VITE_CLUSTER=localnet vite"
+    "dev:localnet": "VITE_CLUSTER=localnet vite",
+    "deploy:bots": "tsx --env-file-if-exists=.env.local scripts/fund-faucet.ts && bash scripts/deploy-bots.sh"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
@@ -31,6 +32,7 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@types/node": "^22.20.7",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
@@ -39,6 +41,7 @@
     "tsx": "^4.23.15",
     "typescript": "5.8",
     "vite": "^6.4.6",
-    "vite-plugin-node-polyfills": "^0.28.0"
+    "vite-plugin-node-polyfills": "^0.28.0",
+    "wrangler": "^4.173.1"
   }
 }

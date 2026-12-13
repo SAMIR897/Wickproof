@@ -1,0 +1,11 @@
+{
+  "name": "wickproof-bots",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "BOTS", "class_name": "Bots" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bots"] }],
+  "triggers": { "crons": ["*/10 * * * *"] }
+  // Secrets: BASE_RPC, MAKER, TAKER, TAKER2, TAKER3, LIQUIDATOR, FAUCET (see scripts/deploy-bots.sh)
+}
