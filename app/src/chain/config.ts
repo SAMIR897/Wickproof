@@ -16,8 +16,9 @@ export const PROGRAM_ID = new PublicKey(onDevnet ? "3uYwfc8iU6C2BrEnormhc7DCLwHE
 export const BASE_RPC = (onDevnet && env.VITE_BASE_RPC) || (onDevnet ? "https://api.devnet.solana.com" : "http://127.0.0.1:8899");
 /** MagicBlock ephemeral rollup: the order book and trading. Devnet uses the Asia validator. */
 export const ER_RPC = env.VITE_ER_RPC ?? (onDevnet ? "https://devnet-as.magicblock.app" : "http://127.0.0.1:7799");
-/** Our own small server (scripts/bots.ts): candles, 24h stats, test USDC and SOL. */
-export const HELPER_URL = env.VITE_HELPER_URL ?? "http://127.0.0.1:8787";
+/** Our own small server: candles, 24h stats, test USDC and SOL. On devnet it is a Cloudflare Worker
+ * (worker/), and the hosted site reaches it through /api (vercel.json). */
+export const HELPER_URL = env.VITE_HELPER_URL ?? (!onDevnet ? "http://127.0.0.1:8787" : env.PROD ? "/api" : "https://wickproof-bots.anshv784.workers.dev");
 
 /** The identity of the MagicBlock validator behind ER_RPC. Accounts are delegated to it. */
 export const ER_VALIDATOR = new PublicKey(onDevnet ? "MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57" : "mAGicPQYBMvcYveUZA5F5UNNwyHvfYh5xkLS2Fr1mev");
