@@ -1,115 +1,167 @@
 # Wickproof
 
-**Manipulation-resistant gold (`XAU-PERP`) and silver (`XAG-PERP`) perpetual futures on Solana, powered by an on-chain order book on MagicBlock Ephemeral Rollups.**
+**Gold and silver perpetuals on Solana, where one wrong price can't liquidate you.**
 
-[![Solana](https://img.shields.io/badge/Solana-Devnet-9945FF?logo=solana&logoColor=white)](https://solana.com)
-[![Anchor](https://img.shields.io/badge/Anchor-Framework-blue)](https://www.anchor-lang.com/)
-[![MagicBlock](https://img.shields.io/badge/MagicBlock-Ephemeral_Rollup-black)](https://www.magicblock.gg/)
-[![Pyth](https://img.shields.io/badge/Oracle-Pyth_Network-purple)](https://pyth.network/)
+**A Turbin3 project.** Capstone of the Turbin3 Builders Cohort, by Ansh Verma, Samir Kumar and Prateek Rastogi.
 
----
+Live on Solana devnet with test money: **https://wickproof.vercel.app** (user guide at [/docs](https://wickproof.vercel.app/docs))
 
-## Overview
+## The idea
 
-Traditional perpetual exchanges rely on a single oracle price to trigger liquidations—meaning a single bad print or flash wick can unfairly liquidate healthy positions. 
+Most perpetual exchanges liquidate on one oracle price, so one bad print can close a healthy position. Wickproof uses the **middle of three prices**:
 
-**Wickproof** solves this by computing the **Mark Price** as the median of three independent sources:
-1. **Pyth Oracle Price** (`XAU/USD` or `XAG/USD`)
-2. **Order Book Midpoint** (halfway between best bid and best ask)
-3. **Last Trade Price**
+1. the Pyth oracle
+2. the midpoint of our own order book
+3. the last trade
 
-Because the median of three values is always used, **one wrong price is always outvoted**. Meanwhile, custody of USDC remains strictly on Solana Layer 1 while high-speed, zero-fee order matching and liquidations execute inside a **MagicBlock Ephemeral Rollup (ER)**.
+Gold is really at $1,800 and the oracle glitches to $1,700. The book says $1,800 and the last trade was $1,801, so the mark price stays at $1,800 and nobody is liquidated. When gold really falls, all three fall together and liquidation works as usual.
 
----
+## How it works
 
-## Architecture & Execution Flow
+USDC stays in a vault on Solana. Trading runs on an on-chain order book on a MagicBlock Ephemeral Rollup, where orders are fast and free.
 
-Wickproof separates **asset custody (Solana L1)** from **trade execution (MagicBlock ER)**:
-### User Lifecycle
-1. **Deposit (`IX-03`):** Deposit USDC into the market's Solana vault to credit your `TraderAccount`.
-2. **Delegate (`IX-04`):** Delegate your `TraderAccount` onto the MagicBlock Ephemeral Rollup.
-3. **Trade (`IX-05`, `IX-06`):** Place or cancel limit orders (`XAU-PERP` or `XAG-PERP`) with up to **10x leverage**. Orders match best-price-first, then oldest-first (FIFO), up to 8 fills per instruction.
-4. **Undelegate (`IX-08`):** Once all open positions are closed and resting orders are cancelled, commit state and undelegate your account back to Solana.
-5. **Withdraw (`IX-09`):** Withdraw your updated USDC balance from the Solana vault.
+1. **Deposit** USDC on Solana (IX-03).
+2. **Move your account** onto MagicBlock (IX-04).
+3. **Trade** with up to 10x leverage (IX-05, IX-06). Best price first, then oldest first, up to 8 fills per order.
+4. **Move back** to Solana when you have no position and no orders (IX-08).
+5. **Withdraw** (IX-09).
 
----
+| Setting | Value |
+|---|---|
+| Initial margin | 10% (10x) |
+| Maintenance margin | 5% |
+| Liquidation penalty | 1%, paid to the liquidator |
+| Price band | orders within 2% of the oracle |
+| Oracle age | 60 seconds at most |
+| Order book | 32 orders per side |
 
-## Core Mechanisms & Risk Engine
+Anyone can liquidate an unhealthy account (IX-07). They take over the position at the mark price. If the loss is bigger than the collateral, the rest is recorded openly as `bad_debt` on the market.
 
-### 1. Three-Price Median Mark (`REQ-27`)
-To prevent oracle-wick liquidations, both margin checks and liquidations evaluate positions against the median of `[oracle_price, book_midpoint, last_trade_price]` (falling back to the oracle price if the book or last trade is uninitialized).
-* *Example:* If gold trades at `$1,800` (book midpoint `$1,800`, last trade `$1,801`) and Pyth glitches to `$1,700`, the mark price resolves to **`$1,800`**, protecting traders from false liquidation.
+## Team
 
-### 2. Margin & Trading Guardrails
-| Parameter | Default Value | Description |
-| :--- | :--- | :--- |
-| **Max Leverage / Initial Margin** | `10x` (`1000 bps` / 10%) | Equity must cover 10% of max potential position value including open orders (`REQ-19`). |
-| **Maintenance Margin** | `5%` (`500 bps`) | Positions with `equity < position_value * 5%` become eligible for liquidation (`REQ-29`). |
-| **Liquidation Penalty** | `1%` (`100 bps`) | Paid from the liquidated trader's remaining collateral to the liquidator (`REQ-34`). |
-| **Price Band** | `±2%` (`200 bps`) | Orders outside ±2% of the oracle price are rejected to prevent book manipulation (`REQ-20`). |
-| **Oracle Staleness Limit** | `60 seconds` | Orders and liquidations pause if Pyth data is stale (e.g., weekend market closures) (`REQ-21`, `REQ-30`). |
-| **Order Book Capacity** | `32 orders / side` | Bounded on-chain order book with self-trade prevention (`REQ-22`, `REQ-23`). |
+| | Part | Use cases | Instructions |
+|---|---|---|---|
+| **Ansh Verma** | order book and MagicBlock | UC-02, 04, 05, 06, 08 | IX-02, 04, 05, 06, 08 |
+| **Samir Kumar** | mark price and liquidation | UC-07 | IX-07 |
+| **Prateek Rastogi** | markets, deposits and withdrawals | UC-01, 03, 09 | IX-01, 03, 09 |
 
-### 3. Permissionless Liquidation & Bad Debt Accounting (`UC-07`)
-* **Position Takeover:** Any trader with sufficient initial margin can liquidate an unhealthy account, assuming the target's entire position at the mark price (`REQ-28`, `REQ-31`, `REQ-32`).
-* **Order Cleanup:** All resting orders belonging to the liquidated trader are automatically cancelled (`REQ-35`).
-* **Transparent Bad Debt:** If an extreme price gap (e.g., Monday market open) causes losses exceeding a trader's collateral, collateral is floored at `0` and the shortfall is recorded openly in `market.bad_debt` (`REQ-36`), preserving the global accounting invariant: `vault_balance + bad_debt >= sum(trader_collateral)` (`REQ-45`).
+The code follows our program specification (50 requirements, `REQ-01` to `REQ-50`), plus the additions listed under "Differences from the spec".
 
----
+## Run the app on devnet
 
-## Program Instructions
-
-| ID | Instruction | Execution Layer | Signer | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **IX-01** | `initialize_market` | Solana L1 | Admin | Creates `Market`, empty `OrderBook`, and USDC `Vault` PDA. |
-| **IX-02** | `delegate_market` | Solana L1 | Admin | Delegates `Market` and `OrderBook` PDAs to MagicBlock ER. |
-| **IX-03** | `deposit` | Solana L1 | Trader | Transfers USDC into the vault and credits `TraderAccount`. |
-| **IX-04** | `delegate_trader` | Solana L1 | Trader | Delegates `TraderAccount` PDA to MagicBlock ER. |
-| **IX-05** | `place_order` | MagicBlock ER | Trader | Matches incoming limit order against the book (up to 8 fills) and rests remainder. |
-| **IX-06** | `cancel_order` | MagicBlock ER | Trader | Removes an open order from the book (allowed even when oracle is stale). |
-| **IX-07** | `liquidate` | MagicBlock ER | Liquidator | Transfers an unhealthy position to the liquidator at mark price and collects 1% fee. |
-| **IX-08** | `undelegate_trader` | MagicBlock ER | Trader | Commits state and returns `TraderAccount` to Solana (requires 0 positions & 0 orders). |
-| **IX-09** | `withdraw` | Solana L1 | Trader | Transfers available USDC collateral from the vault back to the trader's wallet. |
-
----
-
-## On-Chain Account State
-
-* **`Market` (`["market", name]`):** Stores admin pubkey, Pyth `feed_id`, margin/risk parameters (in bps), `last_trade_price`, `bad_debt`, and `next_order_id`.
-* **`OrderBook` (`["book", market]`):** Fixed-size arrays for `bids` and `asks` (`MAX_ORDERS_PER_SIDE = 32`), sorted by price-time priority.
-* **`TraderAccount` (`["trader", market, owner]`):** Tracks `collateral` (6 decimals), signed `position` (in lots of `0.001 oz`), `entry_price`, and open order lot exposure.
-* **`Vault` (`["vault", market]`):** SPL Token account holding USDC collateral on Solana L1.
-
----
-
-## Testing & Verification
-
-Wickproof is built with a requirement-driven test suite covering all 50 specification requirements (`REQ-01` through `REQ-50`):
-
-* **Unit & Integration Tests (LiteSVM):** Deterministic tests mapped directly to requirement IDs (e.g., `req_27_mark_ignores_one_bad_price`, `req_36_monday_gap_bad_debt`) using mocked Pyth price accounts to simulate flash crashes, stale weekend feeds, and Monday open gaps.
-* **Rollup E2E Tests (MagicBlock Devnet):** Verifies cross-layer delegation, order matching, and state commitment (`REQ-05`, `REQ-09`, `REQ-40`).
-* **Stateful Fuzz Testing (`REQ-45` – `REQ-50`):** Randomized sequences of deposits, orders, cancels, price shocks, liquidations, and withdrawals asserting core invariants:
-  * `vault + bad_debt >= total_collateral`
-  * `trader_collateral >= 0`
-  * `sum(long_positions) == sum(short_positions)`
-  * `best_bid < best_ask`
-\
-
-### Running Tests
+You need Node 22 or newer.
 
 ```bash
-# Build the Anchor program
-anchor build
-
-# Run LiteSVM unit and invariant fuzz tests
-cargo test
-
-# Run MagicBlock devnet integration tests
-anchor test --skip-local-validator 
+npm install
+npm run dev             # http://localhost:5173
 ```
 
-## Team — Turbin3 Builders Cohort
+The bots, chart history and faucet already run on Cloudflare, so this is all you need. To use your own RPC, put `VITE_BASE_RPC=https://your-devnet-rpc` in `.env.local` (git ignores it). That address ends up in the browser, so use a key that only works for devnet.
 
-* **Ansh Verma** — Order Book Engine & MagicBlock Delegation (`UC-02`, `UC-04`, `UC-05`, `UC-06`, `UC-08`)
-* **Samir Kumar** — Three-Price Mark Engine & Liquidation Protocol (`UC-07`)
-* **Prateek Rastogi** — Market Initialization, Vault Custody & USDC Flows (`UC-01`, `UC-03`, `UC-09`)
+## The bots and the API
+
+`worker/` is one Cloudflare Worker with a Durable Object. It runs the market maker, three random traders and the keeper (liquidations, take profits, stop losses), and serves candles, stats, trades and the faucet. While someone has the app open it trades all the time. Otherwise it wakes up once a minute for ten seconds, which keeps it inside Cloudflare's free plan.
+
+```bash
+npm run deploy:bots     # fund the faucet wallet, then deploy the worker
+```
+
+This needs `npx wrangler login`, the admin key in `~/.config/solana/wickproof-devnet.json` and the bot keys in `keys/devnet-*.json`. The admin key is never uploaded. A new version starts once the old one goes quiet, so close the app for a few minutes after a deploy.
+
+The site is on Vercel, and `vercel.json` sends `/api` to the worker. Deploy with `npx vercel deploy --prod`.
+
+## Deploy to devnet
+
+The program is live on devnet at `3uYwfc8iU6C2BrEnormhc7DCLwHEg9vPW37WsEid8HcP`.
+
+To deploy it again you need Rust, Anchor 1.1.2, Agave 4.3.0 (`agave-install init 4.3.0`) and about 2 devnet SOL in the admin wallet. Devnet only accepts programs built as SBPF v3, which older tools can't make.
+
+```bash
+npm run build:program   # devnet build + IDL
+npm run deploy:devnet   # deploy or upgrade, then create the markets and the bot accounts
+```
+
+`npm run setup` can run again at any time. It skips what already exists.
+
+## Run everything locally
+
+You need the same tools as for a deploy.
+
+```bash
+npm run build:localnet
+npm run local           # Solana + MagicBlock + setup + bots (Ctrl+C stops all)
+npm run dev:localnet    # the app against the local chains
+```
+
+Every start is a fresh chain. The local ledger grows about 25 MB a minute, and the script warns at 3 GB.
+
+## Tests
+
+```bash
+npm run test:program    # 16 Rust tests: math, book, oracle
+npm run e2e             # 23 checks on the running local chains
+npm run peek            # print both books and prices
+```
+
+## How the code is laid out
+
+Program, in `programs/wickproof/src/`:
+
+| File | What it is | Spec |
+|---|---|---|
+| `state.rs` | Market, OrderBook, TraderAccount | 1.8 |
+| `math.rs` | mark price, profit, margin, fills (pure functions) | REQ-16..19, 27, 29..36 |
+| `oracle.rs` | reads the Pyth price account | REQ-21, 30, 50 |
+| `book.rs` | sorted book: insert, remove, find | REQ-11..13, 23, 35 |
+| `errors.rs` | one named error per refusal | |
+| `instructions/initialize_market.rs` | IX-01 create market, book, vault | REQ-01..03, 50 |
+| `instructions/delegate_market.rs` | IX-02 move market and book to MagicBlock | REQ-04, 05 |
+| `instructions/deposit.rs` | IX-03 deposit USDC | REQ-06, 07 |
+| `instructions/delegate_trader.rs` | IX-04 move account to MagicBlock | REQ-08, 09 |
+| `instructions/place_order.rs` | IX-05 orders and matching | REQ-10..23 |
+| `instructions/cancel_order.rs` | IX-06 cancel | REQ-24..26 |
+| `instructions/liquidate.rs` | IX-07 liquidation | REQ-28..36 |
+| `instructions/undelegate_trader.rs` | IX-08 move account back to Solana | REQ-37..40 |
+| `instructions/withdraw.rs` | IX-09 withdraw | REQ-41..44 |
+| `instructions/triggers.rs` | take profit and stop loss | added |
+| `instructions/set_session.rs` | approve a trading key | added |
+| `instructions/test_oracle.rs` | localnet only: stands in for Pyth | |
+
+App, in `app/src/`:
+
+| Folder | What it is |
+|---|---|
+| `chain/` | cluster settings, IDL, and `wickproof.ts`: one function per instruction |
+| `wallet/` | wallet connection, faucets, deposit and withdraw |
+| `trade/` | the trading page |
+| `docs/` | the user guide |
+| `landing/` | the 3D landing page |
+| `lib/` | live data, number formats, the same margin math as the program |
+
+Scripts, in `scripts/`:
+
+| File | What it is |
+|---|---|
+| `build.sh`, `deploy-devnet.sh`, `setup.ts` | build, deploy, create the markets and the bots |
+| `strategy.ts` | what the bots decide to do |
+| `history.ts` | candles and 24h stats |
+| `bots.ts`, `server.ts` | run both on your computer (local chains) |
+| `fund-faucet.ts`, `deploy-bots.sh` | put them on Cloudflare (`worker/`) |
+| `localnet.sh`, `e2e.ts` | the local chains and the end-to-end test |
+
+## Differences from the spec
+
+1. **Vault authority.** The spec says the market PDA owns the vault. Here the vault PDA `["vault", market]` is its own authority, so a withdrawal doesn't need the market, which lives on MagicBlock.
+2. **Order types.** `place_order` takes a kind: limit, post-only, market, or close. The spec only had limit.
+3. **Take profit and stop loss.** `set_triggers` stores them and anyone can call `execute_trigger`. They use the mark price.
+4. **Trading key.** `set_session` lets a key in the browser sign orders for up to 7 days. It can't withdraw.
+5. **Price decimals.** Each market stores how many decimals its feed uses. MagicBlock's silver feed reports the wrong number in its own account.
+6. **Test oracle.** Only the localnet build can create test price accounts. The devnet build refuses them.
+
+## Good to know
+
+- Most orders come from our bots. The volume is not real demand.
+- Pyth's gold and silver prices stop on weekends. The market maker follows the gold and silver perpetuals on Hyperliquid, which trade all week, with a small random drift (about 0.02%).
+- There is no funding rate, no insurance fund, and no adding collateral while a position is open.
+- The code is not audited. Devnet only.
+- Never commit anything from `keys/` except `program-localnet.json`, which is for localnet only.
