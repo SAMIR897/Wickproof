@@ -14,7 +14,7 @@ import { ER_RPC, MARKETS, PROGRAM_ID, USDC_MINT } from "../../app/src/chain/conf
 import { WickproofClient, bookPda, decodePrice, marketPda, priceFeed, type Book, type Trader } from "../../app/src/chain/wickproof";
 import { decodeFill, type Fill } from "../../app/src/lib/events";
 import { markPrice } from "../../app/src/lib/math";
-import { History, INTERVALS, nowSecs, type Candle } from "../../scripts/history";
+import { History, INTERVALS, MINUTES, nowSecs, type Candle } from "../../scripts/history";
 import { gaussian, pick, planQuotes, planTrade, planUnwind, triggered, unhealthy } from "../../scripts/strategy";
 
 type Env = { BOTS: DurableObjectNamespace<Bots>; BASE_RPC: string; MAKER: string; TAKER: string; TAKER2: string; TAKER3: string; LIQUIDATOR: string; FAUCET: string };
@@ -65,7 +65,10 @@ export class Bots extends DurableObject<Env> {
     this.takers = [env.TAKER, env.TAKER2, env.TAKER3].map(bot);
     this.keeper = bot(env.LIQUIDATOR);
     const { sql } = ctx.storage;
-    sql.exec("CREATE TABLE IF NOT EXISTS candles (market TEXT, time INTEGER, candle TEXT, PRIMARY KEY (market, time)) WITHOUT ROWID");
+    // one row per market and hour, holding that hour's one-minute candles: Cloudflare counts rows read,
+    // and every start of this object reads the whole history
+    sql.exec("CREATE TABLE IF NOT EXISTS hours (market TEXT, hour INTEGER, candles TEXT, PRIMARY KEY (market, hour)) WITHOUT ROWID");
+    ctx.storage.transactionSync(() => moveOldCandles(sql));
     sql.exec("CREATE TABLE IF NOT EXISTS recent (market TEXT PRIMARY KEY, live_since INTEGER, fills TEXT) WITHOUT ROWID");
     // trades of real people are kept apart, so the bots' trades don't push them out
     sql.exec("CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, market TEXT, time INTEGER, fill TEXT) WITHOUT ROWID");
@@ -73,9 +76,10 @@ export class Bots extends DurableObject<Env> {
     for (const m of MARKETS) {
       for (const b of [this.maker, this.keeper, ...this.takers]) this.names.add(b.wallet.account(m).toBase58());
       const candles = sql
-        .exec<{ candle: string }>("SELECT candle FROM candles WHERE market = ? ORDER BY time", m.symbol)
+        .exec<{ candles: string }>("SELECT candles FROM hours WHERE market = ? ORDER BY hour", m.symbol)
         .toArray()
-        .map((r) => JSON.parse(r.candle) as Candle);
+        .flatMap((r) => JSON.parse(r.candles) as Candle[])
+        .slice(-MINUTES);
       const recent = sql.exec<{ live_since: number; fills: string }>("SELECT live_since, fills FROM recent WHERE market = ?", m.symbol).toArray()[0];
       this.history.set(m.symbol, new History(m, { liveSince: recent?.live_since ?? nowSecs(), candles, fills: recent ? JSON.parse(recent.fills) : [] }, true, 3000));
     }
@@ -226,7 +230,13 @@ export class Bots extends DurableObject<Env> {
     const { sql } = this.ctx.storage;
     for (const m of MARKETS) {
       const { candles, fills, liveSince } = this.history.get(m.symbol)!.saved;
-      for (const c of candles.slice(-2)) sql.exec("INSERT OR REPLACE INTO candles VALUES (?, ?, ?)", m.symbol, c[0], JSON.stringify(c));
+      // the hours the last two candles fall in: usually one row, two just after the hour turns
+      for (const hour of new Set(candles.slice(-2).map((c) => hourOf(c[0])))) {
+        const inHour = candles.filter((c) => hourOf(c[0]) === hour); // candles are in time order, so this is at most 60
+        sql.exec("INSERT OR REPLACE INTO hours VALUES (?, ?, ?)", m.symbol, hour, JSON.stringify(inHour));
+      }
+      const oldest = candles[0];
+      if (oldest && Math.random() < 0.01) sql.exec("DELETE FROM hours WHERE market = ? AND hour < ?", m.symbol, hourOf(oldest[0]));
       sql.exec("INSERT OR REPLACE INTO recent VALUES (?, ?, ?)", m.symbol, liveSince, JSON.stringify(fills));
     }
   }
@@ -287,6 +297,25 @@ export class Bots extends DurableObject<Env> {
       throw e;
     }
   }
+}
+
+const hourOf = (time: number) => Math.floor(time / 3600) * 3600;
+
+/** Once: the first version kept one row per candle. Moves them into `hours` and drops the old table. */
+function moveOldCandles(sql: SqlStorage) {
+  const old = sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'candles'").toArray();
+  if (!old.length) return;
+  const byHour = new Map<string, Candle[]>();
+  for (const r of sql.exec<{ market: string; candle: string }>("SELECT market, candle FROM candles ORDER BY market, time")) {
+    const c = JSON.parse(r.candle) as Candle;
+    const key = `${r.market}|${hourOf(c[0])}`;
+    byHour.set(key, [...(byHour.get(key) ?? []), c]);
+  }
+  for (const [key, list] of byHour) {
+    const [market, hour] = key.split("|");
+    sql.exec("INSERT OR REPLACE INTO hours VALUES (?, ?, ?)", market, Number(hour), JSON.stringify(list));
+  }
+  sql.exec("DROP TABLE candles");
 }
 
 function sign(keys: Keypair, ixs: TransactionInstruction[], blockhash: string) {

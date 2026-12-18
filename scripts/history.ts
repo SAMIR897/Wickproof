@@ -9,7 +9,7 @@ export type Saved = { liveSince: number; candles: Candle[]; fills: Fill[] }; // 
 
 export const INTERVALS: Record<string, number> = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": 86_400 };
 const DAY = 86_400;
-const MINUTES = 45_000; // about a month of candles
+export const MINUTES = 45_000; // about a month of candles
 export const nowSecs = () => Math.floor(Date.now() / 1000);
 
 export class History {
